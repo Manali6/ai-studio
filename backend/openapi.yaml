@@ -1,0 +1,445 @@
+openapi: 3.0.3
+info:
+  title: Modelia AI Studio API
+  version: 1.0.0
+  description: API for fashion image generation with user authentication and generation management
+  contact:
+    name: Modelia AI Studio
+    email: support@modelia.ai
+
+servers:
+  - url: http://localhost:3001/api
+    description: Local development server
+  - url: https://api.modelia.ai/v1
+    description: Production server (example)
+
+tags:
+  - name: Authentication
+    description: User authentication endpoints
+  - name: Generations
+    description: Image generation management endpoints
+
+components:
+  securitySchemes:
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: JWT token obtained from login or signup
+
+  schemas:
+    User:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "123e4567-e89b-12d3-a456-426614174000"
+        name:
+          type: string
+          example: "John Doe"
+        email:
+          type: string
+          format: email
+          example: "john@example.com"
+
+    AuthResponse:
+      type: object
+      properties:
+        token:
+          type: string
+          description: JWT token for authentication
+          example: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9..."
+        user:
+          $ref: '#/components/schemas/User'
+
+    SignupRequest:
+      type: object
+      required:
+        - name
+        - email
+        - password
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 100
+          example: "John Doe"
+        email:
+          type: string
+          format: email
+          example: "john@example.com"
+        password:
+          type: string
+          minLength: 6
+          maxLength: 100
+          example: "securePassword123"
+
+    LoginRequest:
+      type: object
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: "john@example.com"
+        password:
+          type: string
+          example: "securePassword123"
+
+    Generation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          example: "123e4567-e89b-12d3-a456-426614174000"
+        userId:
+          type: string
+          format: uuid
+          example: "123e4567-e89b-12d3-a456-426614174001"
+        originalImage:
+          type: string
+          description: Path to original uploaded image
+          example: "/uploads/original-123.jpg"
+        resultImage:
+          type: string
+          description: Path to generated result image
+          example: "/uploads/result-456.jpg"
+        prompt:
+          type: string
+          example: "elegant evening gown with floral patterns"
+        style:
+          type: string
+          enum:
+            - Vintage Fashion
+            - Modern Minimalist
+            - Street Style
+            - High Fashion
+            - Bohemian
+          example: "High Fashion"
+        status:
+          type: string
+          enum:
+            - pending
+            - completed
+            - failed
+          example: "completed"
+        error:
+          type: string
+          nullable: true
+          example: null
+        createdAt:
+          type: string
+          format: date-time
+          example: "2025-11-13T10:30:00Z"
+
+    GenerationRequest:
+      type: object
+      required:
+        - image
+        - prompt
+        - style
+      properties:
+        image:
+          type: string
+          format: binary
+          description: Image file (JPEG/PNG, max 10MB)
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          example: "elegant evening gown with floral patterns"
+        style:
+          type: string
+          enum:
+            - Vintage Fashion
+            - Modern Minimalist
+            - Street Style
+            - High Fashion
+            - Bohemian
+          example: "High Fashion"
+
+    GenerationResponse:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        originalImage:
+          type: string
+        resultImage:
+          type: string
+        prompt:
+          type: string
+        style:
+          type: string
+        status:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    Error:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Error message describing what went wrong"
+        retryable:
+          type: boolean
+          example: true
+          description: Whether the operation can be retried
+
+    ModelOverloadedError:
+      type: object
+      properties:
+        message:
+          type: string
+          example: "Model overloaded. Please try again in a moment."
+        retryable:
+          type: boolean
+          example: true
+
+paths:
+  /auth/signup:
+    post:
+      tags:
+        - Authentication
+      summary: Create a new user account
+      description: Register a new user with name, email, and password
+      operationId: signup
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SignupRequest'
+      responses:
+        '201':
+          description: User created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Invalid input or email already registered
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidInput:
+                  value:
+                    message: "All fields are required"
+                emailExists:
+                  value:
+                    message: "Email already registered"
+                shortPassword:
+                  value:
+                    message: "Password must be at least 6 characters"
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Login to existing account
+      description: Authenticate user with email and password
+      operationId: login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+        '400':
+          description: Missing credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "Invalid email or password"
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /generations:
+    post:
+      tags:
+        - Generations
+      summary: Create a new generation
+      description: Upload an image and generate a new fashion design based on prompt and style
+      operationId: createGeneration
+      security:
+        - BearerAuth: []
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/GenerationRequest'
+      responses:
+        '201':
+          description: Generation created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/GenerationResponse'
+        '400':
+          description: Invalid input
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                noImage:
+                  value:
+                    message: "Image file is required"
+                invalidType:
+                  value:
+                    message: "Invalid file type. Only JPEG and PNG are allowed."
+                fileTooLarge:
+                  value:
+                    message: "File size must be less than 10MB"
+        '401':
+          description: Unauthorized - invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Generation failed or model overloaded (20% chance)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ModelOverloadedError'
+
+    get:
+      tags:
+        - Generations
+      summary: Get user's recent generations
+      description: Retrieve the last 5 generations for the authenticated user
+      operationId: getGenerations
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 5
+            maximum: 5
+          description: Maximum number of generations to return (default and max is 5)
+      responses:
+        '200':
+          description: List of generations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Generation'
+        '401':
+          description: Unauthorized - invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /generations/{id}:
+    get:
+      tags:
+        - Generations
+      summary: Get a specific generation
+      description: Retrieve details of a specific generation by ID
+      operationId: getGeneration
+      security:
+        - BearerAuth: []
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: string
+            format: uuid
+          description: Generation ID
+      responses:
+        '200':
+          description: Generation details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Generation'
+        '401':
+          description: Unauthorized - invalid or missing token
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: Generation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                message: "Generation not found"
+        '500':
+          description: Server error
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Health check endpoint
+      description: Check if the API is running
+      operationId: healthCheck
+      responses:
+        '200':
+          description: API is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+                  message:
+                    type: string
+                    example: "Server is running"
